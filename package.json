@@ -1,0 +1,25 @@
+{
+  "name": "rcc-digital-luanda",
+  "version": "1.0.0",
+  "description": "Sistema de gestão de resíduos de construção",
+  "main": "server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "build:pdf": "browserify src/js/vendor/pdf-libraries.js -o src/js/vendor/pdf-libraries.bundle.js"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20",
+    "better-sqlite3": "^12.0.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.1.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "browserify": "^17.0.1",
+    "nodemon": "^3.1.0"
+  }
+}

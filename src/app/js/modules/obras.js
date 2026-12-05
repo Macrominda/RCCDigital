@@ -1,10 +1,21 @@
 // ─── Obras Module ───────────────────────────────────────────
 const ObrasModule = {
-    render() {
-        const container = document.getElementById('main-content');
-        const totalObras = DB.obras.length;
-        
-        container.innerHTML = `
+  async render() {
+    try {
+      const [obras, atividades, estimativas] = await Promise.all([
+        API.getObras(),
+        API.getAtividades(),
+        API.getEstimativas(),
+      ]);
+
+      DB.obras = obras;
+      DB.atividades = atividades;
+      DB.estimativas = estimativas;
+
+      const container = document.getElementById("main-content");
+      const totalObras = obras.length;
+
+      container.innerHTML = `
             <div class="page-header">
                 <div>
                     <h1>Obras</h1>
@@ -22,6 +33,7 @@ const ObrasModule = {
                     <i data-lucide="search"></i>
                     <input type="text" placeholder="Pesquisar obra..." id="searchObra" oninput="ObrasModule.filter()">
                 </div>
+         
                 <select id="filterEstado" onchange="ObrasModule.filter()">
                     <option value="">Todos os estados</option>
                     <option value="planeamento">Planeamento</option>
@@ -35,28 +47,34 @@ const ObrasModule = {
             </div>
         `;
 
-        lucide.createIcons();
-        this.updateCounts();
-    },
+      lucide.createIcons();
+      this.updateCounts();
+    } catch (error) {
+      console.error(error);
+      showToast(error.message, "error");
+    }
+  },
 
-    renderCards(obras) {
-        if (!obras || obras.length === 0) {
-            return `
+  renderCards(obras) {
+    if (!obras || obras.length === 0) {
+      return `
                 <div class="empty-state" style="grid-column:1/-1">
                     <div class="icon"><i data-lucide="building-2"></i></div>
                     <h3>Nenhuma obra cadastrada</h3>
                     <p>Clique em "Nova Obra" para começar</p>
                 </div>
             `;
-        }
+    }
 
-        const estadoLabels = {
-            'planeamento': 'Planeamento',
-            'execucao': 'Execução',
-            'concluida': 'Concluída'
-        };
+    const estadoLabels = {
+      planeamento: "Planeamento",
+      execucao: "Execução",
+      concluida: "Concluída",
+    };
 
-        return obras.map(obra => `
+    return obras
+      .map(
+        (obra) => `
             <div class="obra-card" onclick="ObrasModule.viewObra(${obra.id})">
                 <div class="obra-header">
                     <span class="obra-nome">
@@ -82,66 +100,80 @@ const ObrasModule = {
                     <span><i data-lucide="scale" style="width:12px;height:12px"></i> ${this.getEstimativaTotal(obra.id)} kg</span>
                 </div>
             </div>
-        `).join('');
-    },
+        `,
+      )
+      .join("");
+  },
 
-    getProgress(obra) {
-        const start = new Date(obra.dataInicio);
-        const end = new Date(obra.dataFimPrevista);
-        const now = new Date();
-        if (now < start) return 0;
-        if (now > end) return 100;
-        const total = end - start;
-        const elapsed = now - start;
-        return Math.min(Math.round((elapsed / total) * 100), 100);
-    },
+  getProgress(obra) {
+    if (!obra.dataInicio || !obra.dataFimPrevista) return 0;
 
-    getAtividadeCount(obraId) {
-        return DB.atividades.filter(a => a.obraId === obraId).length;
-    },
+    const start = new Date(obra.dataInicio);
+    const end = new Date(obra.dataFimPrevista);
+    const now = new Date();
 
-    getEstimativaTotal(obraId) {
-        const atividades = DB.atividades.filter(a => a.obraId === obraId);
-        let total = 0;
-        for (const ativ of atividades) {
-            const result = calcularEstimativa(ativ.nome, ativ.quantidade, ativ.unidade);
-            if (result) total += result.estimativa;
-        }
-        return Math.round(total);
-    },
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) return 0;
 
-    filter() {
-        const search = document.getElementById('searchObra')?.value?.toLowerCase() || '';
-        const estado = document.getElementById('filterEstado')?.value || '';
-        
-        let filtered = DB.obras.filter(obra => {
-            const matchNome = obra.nome.toLowerCase().includes(search);
-            const matchLocal = obra.localizacao.toLowerCase().includes(search);
-            const matchEstado = !estado || obra.estado === estado;
-            return (matchNome || matchLocal) && matchEstado;
-        });
-        
-        const grid = document.getElementById('obrasGrid');
-        if (grid) {
-            grid.innerHTML = this.renderCards(filtered);
-        }
-        lucide.createIcons();
-    },
+    if (now < start) return 0;
+    if (now >= end) return 100;
 
-    viewObra(id) {
-        const obra = getObraById(id);
-        if (!obra) return;
-        
-        const container = document.getElementById('main-content');
-        const atividades = getAtividadesByObra(id);
-        const estimativas = atividades.map(a => {
-            const result = calcularEstimativa(a.nome, a.quantidade, a.unidade);
-            return { ...a, estimativa: result };
-        });
-        
-        const totalResiduos = estimativas.reduce((sum, e) => sum + (e.estimativa?.estimativa || 0), 0);
-        
-        container.innerHTML = `
+    const total = end - start;
+    const elapsed = now - start;
+
+    return Math.round((elapsed / total) * 100);
+  },
+
+  getAtividadeCount(obraId) {
+    return DB.atividades.filter((a) => Number(a.obraId) === Number(obraId))
+      .length;
+  },
+
+  getEstimativaTotal(obraId) {
+    const total = DB.estimativas
+      .filter((e) => Number(e.obraId) === Number(obraId))
+      .reduce((sum, e) => sum + Number(e.estimativa || 0), 0);
+
+    return Math.round(total);
+  },
+
+  filter() {
+    const search =
+      document.getElementById("searchObra")?.value?.toLowerCase() || "";
+    const estado = document.getElementById("filterEstado")?.value || "";
+
+    let filtered = DB.obras.filter((obra) => {
+      const matchNome = (obra.nome || "").toLowerCase().includes(search);
+      const matchLocal = (obra.localizacao || "")
+        .toLowerCase()
+        .includes(search);
+      const matchEstado = !estado || obra.estado === estado;
+      return (matchNome || matchLocal) && matchEstado;
+    });
+
+    const grid = document.getElementById("obrasGrid");
+    if (grid) {
+      grid.innerHTML = this.renderCards(filtered);
+    }
+    lucide.createIcons();
+  },
+
+  viewObra(id) {
+    const obra = getObraById(id);
+    if (!obra) return;
+
+    const container = document.getElementById("main-content");
+    const atividades = getAtividadesByObra(id);
+    const estimativas = atividades.map((a) => {
+      const result = calcularEstimativa(a.nome, a.quantidade, a.unidade);
+      return { ...a, estimativa: result };
+    });
+
+    const totalResiduos = estimativas.reduce(
+      (sum, e) => sum + (e.estimativa?.estimativa || 0),
+      0,
+    );
+
+    container.innerHTML = `
             <div class="page-header">
                 <div>
                     <button class="btn btn-outline btn-sm" onclick="ObrasModule.render()" style="margin-bottom:8px">
@@ -200,13 +232,13 @@ const ObrasModule = {
             </div>
         `;
 
-        lucide.createIcons();
-        this.updateCounts();
-    },
+    lucide.createIcons();
+    this.updateCounts();
+  },
 
-    openCreateModal() {
-        const modal = document.getElementById('modal-container');
-        modal.innerHTML = `
+  openCreateModal() {
+    const modal = document.getElementById("modal-container");
+    modal.innerHTML = `
             <div class="modal-overlay open" id="obraModalOverlay">
                 <div class="modal">
                     <div class="modal-header">
@@ -220,6 +252,16 @@ const ObrasModule = {
                             <label>Nome da Obra *</label>
                             <input type="text" id="obraNome" placeholder="Ex: Moradia Talatona" required>
                         </div>
+                        <div class="form-row">
+    <div class="form-group">
+        <label>Data de Início</label>
+        <input type="date" id="obraDataInicio">
+    </div>
+    <div class="form-group">
+        <label>Data Prevista de Conclusão</label>
+        <input type="date" id="obraDataFim">
+    </div>
+</div>
                         <div class="form-row">
                             <div class="form-group">
                                 <label>Localização *</label>
@@ -275,92 +317,90 @@ const ObrasModule = {
                 </div>
             </div>
         `;
-        lucide.createIcons();
-        
-        // Adicionar evento de clique no overlay para fechar
-        const overlay = document.getElementById('obraModalOverlay');
-        if (overlay) {
-            overlay.addEventListener('click', function(e) {
-                if (e.target === this) {
-                    ObrasModule.closeModal();
-                }
-            });
+    lucide.createIcons();
+
+    // Adicionar evento de clique no overlay para fechar
+    const overlay = document.getElementById("obraModalOverlay");
+    if (overlay) {
+      overlay.addEventListener("click", function (e) {
+        if (e.target === this) {
+          ObrasModule.closeModal();
         }
-    },
-
-    createObra(event) {
-        event.preventDefault();
-        
-        const nome = document.getElementById('obraNome').value.trim();
-        const localizacao = document.getElementById('obraLocal').value.trim();
-        const municipio = document.getElementById('obraMunicipio').value;
-        const tipo = document.getElementById('obraTipo').value;
-        const area = parseFloat(document.getElementById('obraArea').value);
-        const pisos = parseInt(document.getElementById('obraPisos').value) || 1;
-        const dataInicio = document.getElementById('obraDataInicio').value || new Date().toISOString().split('T')[0];
-        const materiaisText = document.getElementById('obraMateriais').value;
-
-        if (!nome || !localizacao || !municipio || !area) {
-            showToast('Preencha todos os campos obrigatórios.', 'error');
-            return;
-        }
-
-        const materiais = [];
-        if (materiaisText) {
-            const lines = materiaisText.split('\n').filter(l => l.trim());
-            for (const line of lines) {
-                const match = line.match(/^([^0-9]+)\s*([0-9,.]+)\s*([a-zA-Z³²]+)/);
-                if (match) {
-                    materiais.push({
-                        nome: match[1].trim(),
-                        quantidade: parseFloat(match[2].replace(',', '.')),
-                        unidade: match[3].trim()
-                    });
-                }
-            }
-        }
-
-        const newObra = {
-            id: generateId(),
-            nome,
-            localizacao,
-            municipio,
-            tipo,
-            area,
-            pisos,
-            dataInicio,
-            dataFimPrevista: '',
-            estado: 'execucao',
-            createdAt: new Date().toISOString().split('T')[0],
-            materiais: materiais.length > 0 ? materiais : [
-                { nome: 'Betão', quantidade: area * 0.15, unidade: 'm³' },
-                { nome: 'Tijolos', quantidade: area * 35, unidade: 'unidades' },
-                { nome: 'Aço', quantidade: area * 8, unidade: 'kg' },
-                { nome: 'Cimento', quantidade: area * 0.45, unidade: 'sacos' }
-            ]
-        };
-
-        DB.obras.push(newObra);
-        this.closeModal();
-        this.render();
-        showToast(`Obra "${nome}" criada com sucesso!`, 'success');
-        this.updateCounts();
-    },
-
-    closeModal() {
-        const overlay = document.querySelector('.modal-overlay');
-        if (overlay) overlay.classList.remove('open');
-        // Limpar o conteúdo do modal após fechar
-        setTimeout(() => {
-            const container = document.getElementById('modal-container');
-            if (container && !document.querySelector('.modal-overlay.open')) {
-                container.innerHTML = '';
-            }
-        }, 300);
-    },
-
-    updateCounts() {
-        const count = document.getElementById('obraCount');
-        if (count) count.textContent = DB.obras.length;
+      });
     }
+  },
+
+  async createObra(event) {
+    event.preventDefault();
+
+    const nome = document.getElementById("obraNome").value.trim();
+    const localizacao = document.getElementById("obraLocal").value.trim();
+    const municipio = document.getElementById("obraMunicipio").value;
+    const tipo = document.getElementById("obraTipo").value;
+    const area = Number(document.getElementById("obraArea").value);
+    const pisos = Number(document.getElementById("obraPisos").value);
+    const dataInicio =
+      document.getElementById("obraDataInicio").value ||
+      new Date().toISOString().slice(0, 10);
+
+    const materiaisText = document.getElementById("obraMateriais").value;
+
+    const materiais = [];
+    const dataFimPrevista =
+      document.getElementById("obraDataFim").value || null;
+
+    if (materiaisText.trim()) {
+      for (const line of materiaisText.split("\n")) {
+        const match = line.match(/^([^0-9]+)\s*([0-9,.]+)\s*([a-zA-Z³²]+)/);
+
+        if (match) {
+          materiais.push({
+            nome: match[1].trim(),
+            quantidade: Number(match[2].replace(",", ".")),
+            unidade: match[3].trim(),
+          });
+        }
+      }
+    }
+
+    try {
+      await API.createObra({
+        nome,
+        localizacao,
+        municipio,
+        tipo,
+        area,
+        pisos,
+        dataInicio,
+        dataFimPrevista,
+        estado: "execucao",
+        materiais,
+      });
+
+      this.closeModal();
+      await this.render();
+
+      showToast(`Obra "${nome}" criada com sucesso!`, "success");
+    } catch (error) {
+      console.error(error);
+      showToast(error.message, "error");
+    }
+  },
+
+  closeModal() {
+    const overlay = document.querySelector(".modal-overlay");
+    if (overlay) overlay.classList.remove("open");
+    // Limpar o conteúdo do modal após fechar
+    setTimeout(() => {
+      const container = document.getElementById("modal-container");
+      if (container && !document.querySelector(".modal-overlay.open")) {
+        container.innerHTML = "";
+      }
+    }, 300);
+  },
+
+  updateCounts() {
+    const count = document.getElementById("obraCount");
+    if (count) count.textContent = DB.obras.length;
+  },
 };

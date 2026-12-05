@@ -1,8 +1,10 @@
+
 // ─── Gestão Module ──────────────────────────────────────────
 const GestaoModule = {
+    
     render() {
         const container = document.getElementById('main-content');
-        const estimativas = EstimativasModule.calculateAll();
+        const estimativas = DB.estimativas;
         const grupos = this.aggregateByGroup(estimativas);
 
         container.innerHTML = `
@@ -21,7 +23,7 @@ const GestaoModule = {
             <div class="stats-grid">
                 <div class="stat-card">
                     <div class="label">Total de Resíduos</div>
-                    <div class="value">${Math.round(estimativas.reduce((s, e) => s + e.estimativa, 0))} <span class="sub" style="font-size:0.8rem">kg</span></div>
+                    <div class="value">${Math.round(estimativas.reduce((s, e) => s + Number(e.estimativa || 0), 0))} <span class="sub" style="font-size:0.8rem">kg</span></div>
                 </div>
                 <div class="stat-card">
                     <div class="label">Grupos Identificados</div>
@@ -36,7 +38,8 @@ const GestaoModule = {
 
             <div class="gestao-grid">
                 ${Object.entries(grupos).map(([grupo, data]) => {
-                    const recomendacao = getRecomendacao(grupo);
+                    const recomendacao = data.recomendacao;
+
                     return `
                         <div class="gestao-card">
                             <div class="group-header">
@@ -69,13 +72,20 @@ const GestaoModule = {
 
     aggregateByGroup(estimativas) {
         const groups = {};
+
         for (const e of estimativas) {
             if (!groups[e.grupo]) {
-                groups[e.grupo] = { total: 0, atividades: 0 };
+                groups[e.grupo] = {
+                    total: 0,
+                    atividades: 0,
+                    recomendacao: e.recomendacao
+                };
             }
-            groups[e.grupo].total += e.estimativa;
+
+            groups[e.grupo].total += Number(e.estimativa || 0);
             groups[e.grupo].atividades += 1;
         }
+
         return groups;
     },
 
@@ -87,6 +97,7 @@ const GestaoModule = {
             'Plásticos': '#f87171',
             'Outros': '#94a3b8'
         };
+
         return colors[grupo] || '#94a3b8';
     },
 
@@ -98,11 +109,15 @@ const GestaoModule = {
             'Plásticos': 'beaker',
             'Outros': 'package'
         };
+
         return icons[grupo] || 'package';
     },
 
     renderSummary(obraId, embedded = false) {
-        const estimativas = EstimativasModule.calculateAll().filter(e => e.obraId === obraId);
+        const estimativas = DB.estimativas.filter(
+            e => Number(e.obraId) === Number(obraId)
+        );
+
         const grupos = this.aggregateByGroup(estimativas);
 
         if (Object.keys(grupos).length === 0) {
@@ -116,7 +131,8 @@ const GestaoModule = {
         return `
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
                 ${Object.entries(grupos).map(([grupo, data]) => {
-                    const rec = getRecomendacao(grupo);
+                    const rec = data.recomendacao;
+
                     return `
                         <div style="background:var(--bg-primary);border-radius:var(--radius-sm);padding:14px 16px;border-left:3px solid ${this.getColor(grupo)}">
                             <div style="display:flex;justify-content:space-between;align-items:center">
@@ -130,7 +146,7 @@ const GestaoModule = {
                                 ${data.atividades} atividade${data.atividades > 1 ? 's' : ''}
                             </div>
                             <div style="font-size:0.7rem;color:var(--text-muted);margin-top:6px;border-top:1px solid var(--border);padding-top:6px">
-                                ${rec?.reutilizacao?.substring(0, 60)}${rec?.reutilizacao?.length > 60 ? '...' : ''}
+                                ${rec?.reutilizacao?.substring(0, 60) || 'Sem recomendação disponível'}${rec?.reutilizacao?.length > 60 ? '...' : ''}
                             </div>
                         </div>
                     `;
@@ -140,35 +156,42 @@ const GestaoModule = {
     },
 
     exportReport() {
-        const estimativas = EstimativasModule.calculateAll();
+        const estimativas = DB.estimativas;
         const grupos = this.aggregateByGroup(estimativas);
-        
+
         let report = '=== RELATÓRIO DE GESTÃO DE RESÍDUOS ===\n';
         report += `Data: ${new Date().toLocaleDateString('pt-PT')}\n\n`;
         report += 'RESUMO POR GRUPO:\n';
         report += '-'.repeat(40) + '\n';
-        
+
         for (const [grupo, data] of Object.entries(grupos)) {
-            const rec = getRecomendacao(grupo);
+            const rec = data.recomendacao;
+
             report += `\n${grupo.toUpperCase()}\n`;
             report += `  Quantidade: ${Math.round(data.total)} kg\n`;
             report += `  Atividades: ${data.atividades}\n`;
             report += `  Reutilização: ${rec?.reutilizacao || 'N/A'}\n`;
             report += `  Destino: ${rec?.destino || 'N/A'}\n`;
         }
-        
+
         report += '\n' + '-'.repeat(40) + '\n';
-        const total = estimativas.reduce((s, e) => s + e.estimativa, 0);
+
+        const total = estimativas.reduce(
+            (s, e) => s + Number(e.estimativa || 0), 0
+        );
+
         report += `TOTAL GERAL: ${Math.round(total)} kg\n`;
 
         const blob = new Blob([report], { type: 'text/plain' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
+
         a.href = url;
         a.download = `relatorio_gestao_${new Date().toISOString().split('T')[0]}.txt`;
         a.click();
+
         URL.revokeObjectURL(url);
-        
+
         showToast('Relatório exportado com sucesso!', 'success');
     }
 };
