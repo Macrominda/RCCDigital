@@ -4,20 +4,19 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 
-const db = require('./server/database');
+const db = require('./src/server/database');
 
-const obrasRoutes = require('./server/routes/obras');
-const atividadesRoutes = require('./server/routes/atividades');
-const estimativasRoutes = require('./server/routes/estimativas');
+const obrasRoutes = require('./src/server/routes/obras');
+const atividadesRoutes = require('./src/server/routes/atividades');
+const estimativasRoutes = require('./src/server/routes/estimativas');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middlewares
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Verificar o estado da API e da base de dados
+// Estado da API e ligação ao PostgreSQL
 app.get('/api/status', async (req, res) => {
     try {
         await db.query('SELECT 1');
@@ -29,31 +28,31 @@ app.get('/api/status', async (req, res) => {
             connected: true
         });
     } catch (error) {
-        console.error('Erro na verificação da base de dados:', error);
+        console.error('Erro PostgreSQL:', error);
 
         res.status(503).json({
             success: false,
-            message: 'Não foi possível ligar à base de dados.',
+            message: 'Erro na ligação à base de dados',
             database: 'PostgreSQL',
             connected: false
         });
     }
 });
 
-// Servir o frontend
-app.use(express.static(path.join(__dirname, 'app')));
+// Frontend
+const frontendPath = path.join(__dirname, 'src', 'app');
 
-// Rotas da API
+app.use(express.static(frontendPath));
+
 app.use('/api/obras', obrasRoutes);
 app.use('/api/atividades', atividadesRoutes);
 app.use('/api/estimativas', estimativasRoutes);
 
-// Página principal
 app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'app', 'index.html'));
+    res.sendFile(path.join(frontendPath, 'index.html'));
 });
 
-// Tratamento de erros
+// Erros
 app.use((err, req, res, next) => {
     console.error(err);
 
@@ -63,12 +62,11 @@ app.use((err, req, res, next) => {
     });
 });
 
-// Executar localmente
+// Execução local
 if (require.main === module) {
     app.listen(PORT, () => {
         console.log(`RCC Digital Luanda disponível em http://localhost:${PORT}`);
     });
 }
 
-// Exportar aplicação para a Vercel
 module.exports = app;
