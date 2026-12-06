@@ -1,9 +1,8 @@
-
 {
   "version": 2,
   "functions": {
     "api/index.js": {
-      "includeFiles": "src/app/**"
+      "includeFiles": "src/**"
     }
   },
   "rewrites": [
